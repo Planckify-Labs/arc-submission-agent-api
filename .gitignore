@@ -42,7 +42,7 @@ lerna-debug.log*
 .env.test.local
 .env.production.local
 .env.local
-# ...but keep the checked-in templates
+
 !.env.example
 !.env.production.example
 
@@ -61,3 +61,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Prisma generated client
 generated/
+
+# agent eval run outputs (baselines are kept by hand under evals/)
+/evals/results

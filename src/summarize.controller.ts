@@ -41,7 +41,7 @@ const MAX_FIELDS = 24
 const MAX_TEXT_LENGTH = 400
 const MAX_SUMMARY_LENGTH = 240
 
-const SUMMARIZER_MODEL = MODEL_IDS.KIMI_K2
+const SUMMARIZER_MODEL = MODEL_IDS.DEFAULT
 
 function sanitizeText(value: unknown): string | null {
   if (typeof value !== 'string') return null

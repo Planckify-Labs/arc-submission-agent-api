@@ -2,20 +2,29 @@
  * Model registry — the single place that maps a stable model id to a
  * concrete `ai` SDK `LanguageModel`.
  *
- * Design goal: adding a new model is a TWO-LINE change (a `MODEL_IDS`
- * row + a `REGISTRY` factory) and nothing else in the codebase moves.
+ * Design goal: adding a new model is a `MODEL_IDS` row + a `REGISTRY`
+ * factory + its `EFFORT_SUPPORT` / `PROVIDER_OF` rows (the `Record<ModelId>`
+ * types make a missing row a compile error), and nothing else moves.
  * Agents reference a `ModelId` constant in their `config.ts`; they never
  * touch a provider directly. Model choice is server-side only.
  *
  * Providers are lazy: a factory (and its API-key check) only runs when an
  * agent actually selects that model, so a Kimi-only deployment never needs
- * `ANTHROPIC_API_KEY`, and vice-versa.
+ * `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, and vice-versa.
+ *
+ * Switching provider for the whole server: agents use `MODEL_IDS.DEFAULT`,
+ * which `LLM_PROVIDER` (kimi | openai | claude) resolves at call time.
  */
 
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { Logger } from '@nestjs/common'
-import type { LanguageModel } from 'ai'
+import {
+  defaultSettingsMiddleware,
+  type LanguageModel,
+  wrapLanguageModel,
+} from 'ai'
+import { clampEffort, EFFORT_LEVELS, type EffortLevel } from './effort'
 
 const logger = new Logger('AgentModels')
 
@@ -23,15 +32,62 @@ const logger = new Logger('AgentModels')
  * Stable ids agents pick from. The string value is opaque — keep it short
  * and human-readable; the real provider model name lives in the factory.
  *
- * To add a model: add a row here AND a matching factory in `REGISTRY`.
+ * To add a model: add a row here AND matching `REGISTRY`, `EFFORT_SUPPORT`
+ * and `PROVIDER_OF` rows.
  */
 export const MODEL_IDS = {
   KIMI_K2: 'kimi-k2',
   CLAUDE_SONNET: 'claude-sonnet',
-  // GPT_5: 'gpt-5',            // ← future: add a row + a REGISTRY factory, done.
+  OPENAI: 'openai',
+  /**
+   * Alias resolved at call time from `LLM_PROVIDER` (kimi | openai | claude,
+   * default kimi). Agents that don't need a specific vendor point here so
+   * the whole server flips provider with one env var.
+   */
+  DEFAULT: 'default',
 } as const
 
 export type ModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS]
+
+/** A model id that names a real provider model (i.e. not the alias). */
+type ConcreteModelId = Exclude<ModelId, typeof MODEL_IDS.DEFAULT>
+
+const PROVIDER_ENV_TO_MODEL: Record<string, ConcreteModelId> = {
+  kimi: MODEL_IDS.KIMI_K2,
+  openai: MODEL_IDS.OPENAI,
+  claude: MODEL_IDS.CLAUDE_SONNET,
+}
+
+/** Default OpenAI model when `OPENAI_MODEL` is unset. */
+export const DEFAULT_OPENAI_MODEL = 'gpt-5.5'
+
+/**
+ * Map `MODEL_IDS.DEFAULT` to the concrete model `LLM_PROVIDER` selects.
+ * Read per call (not at import) so `.env` loading order doesn't matter.
+ */
+export function concreteModelId(id: ModelId): ConcreteModelId {
+  if (id !== MODEL_IDS.DEFAULT) return id
+  const provider = (process.env.LLM_PROVIDER || 'kimi').trim().toLowerCase()
+  const resolved = PROVIDER_ENV_TO_MODEL[provider]
+  if (!resolved) {
+    logger.error(
+      `LLM_PROVIDER="${provider}" is not one of ${Object.keys(PROVIDER_ENV_TO_MODEL).join(' | ')}.`,
+    )
+    throw new ModelNotConfiguredError(id)
+  }
+  return resolved
+}
+
+const API_KEY_ENV: Record<ConcreteModelId, string> = {
+  [MODEL_IDS.KIMI_K2]: 'KIMI_K2_API_KEY',
+  [MODEL_IDS.OPENAI]: 'OPENAI_API_KEY',
+  [MODEL_IDS.CLAUDE_SONNET]: 'ANTHROPIC_API_KEY',
+}
+
+/** Env key the given model needs — used by the boot-time check. */
+export function requiredApiKeyFor(id: ModelId): string {
+  return API_KEY_ENV[concreteModelId(id)]
+}
 
 /**
  * Thrown when a selected model can't be built (missing API key / unknown
@@ -122,14 +178,100 @@ function anthropicProvider() {
   return createAnthropic({ apiKey })
 }
 
-// ── Registry: id → lazy factory ──────────────────────────────────────────
-
-const REGISTRY: Record<ModelId, () => LanguageModel> = {
-  [MODEL_IDS.KIMI_K2]: () => moonshotProvider().chat('kimi-k2.6'),
-  [MODEL_IDS.CLAUDE_SONNET]: () => anthropicProvider()('claude-sonnet-4-6'),
+/**
+ * OpenAI via the Responses API — GPT-5.x rejects function tools combined
+ * with `reasoning_effort` on Chat Completions. `store: false` makes every
+ * request self-contained: our loops rebuild assistant turns from text +
+ * tool-call parts only, so nothing may reference server-stored items.
+ */
+function openaiModel(id: ConcreteModelId, modelName: string): LanguageModel {
+  const apiKey = requireEnv('OPENAI_API_KEY', id)
+  return wrapLanguageModel({
+    model: createOpenAI({ apiKey }).responses(modelName),
+    middleware: defaultSettingsMiddleware({
+      settings: { providerOptions: { openai: { store: false } } },
+    }),
+  })
 }
 
-const cache = new Map<ModelId, LanguageModel>()
+// ── Registry: id → lazy factory ──────────────────────────────────────────
+
+const REGISTRY: Record<ConcreteModelId, () => LanguageModel> = {
+  [MODEL_IDS.KIMI_K2]: () => moonshotProvider().chat('kimi-k2.6'),
+  [MODEL_IDS.CLAUDE_SONNET]: () => anthropicProvider()('claude-sonnet-4-6'),
+  [MODEL_IDS.OPENAI]: () =>
+    openaiModel(
+      MODEL_IDS.OPENAI,
+      process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL,
+    ),
+}
+
+/** Default ceiling for OpenAI reasoning effort (`OPENAI_REASONING_CAP`). */
+export const DEFAULT_OPENAI_REASONING_CAP: EffortLevel = 'medium'
+
+/**
+ * OpenAI reasoning time dominates turn latency, so its native effort is
+ * capped (`OPENAI_REASONING_CAP`: low | medium | high) independently of the
+ * agent's `effort`, which also sizes the loop budget and must stay put.
+ */
+function capOpenAIReasoning(level: EffortLevel): EffortLevel {
+  const raw = (process.env.OPENAI_REASONING_CAP || '').trim().toLowerCase()
+  const cap = (['low', 'medium', 'high'] as const).find((l) => l === raw)
+  const ceiling = cap ?? DEFAULT_OPENAI_REASONING_CAP
+  return EFFORT_LEVELS.indexOf(level) > EFFORT_LEVELS.indexOf(ceiling)
+    ? ceiling
+    : level
+}
+
+/** `streamText` providerOptions carrying a native effort level. */
+export type EffortProviderOptions = Record<string, Record<string, string>>
+
+/**
+ * Native effort levels each model accepts. Empty = no native control; the
+ * harness half of effort (`EFFORT_PROFILES`) still applies. A new model row
+ * adds its entry here — nothing else changes.
+ */
+const EFFORT_SUPPORT: Record<ConcreteModelId, readonly EffortLevel[]> = {
+  [MODEL_IDS.KIMI_K2]: [],
+  // `reasoning_effort` low/medium/high is accepted by every GPT-5-family
+  // model; xhigh/max clamp down to high.
+  [MODEL_IDS.OPENAI]: ['low', 'medium', 'high'],
+  // claude-sonnet-4-6: `xhigh` arrived with Opus 4.7, so it tops out at max
+  // with no xhigh — clampEffort maps an xhigh request down to high.
+  [MODEL_IDS.CLAUDE_SONNET]: ['low', 'medium', 'high', 'max'],
+}
+
+/** Provider for each model id — selects the `providerOptions` namespace. */
+const PROVIDER_OF: Record<
+  ConcreteModelId,
+  'moonshot' | 'anthropic' | 'openai'
+> = {
+  [MODEL_IDS.KIMI_K2]: 'moonshot',
+  [MODEL_IDS.OPENAI]: 'openai',
+  [MODEL_IDS.CLAUDE_SONNET]: 'anthropic',
+}
+
+/**
+ * The model half of per-agent effort: the `providerOptions` to pass to
+ * `streamText`, or undefined when the model has no native effort knob.
+ */
+export function providerOptionsFor(
+  id: ModelId,
+  effort: EffortLevel | undefined,
+): EffortProviderOptions | undefined {
+  if (!effort) return undefined
+  const concrete = concreteModelId(id)
+  const level = clampEffort(effort, EFFORT_SUPPORT[concrete] ?? [])
+  if (!level) return undefined
+  const provider = PROVIDER_OF[concrete]
+  if (provider === 'anthropic') return { anthropic: { effort: level } }
+  if (provider === 'openai') {
+    return { openai: { reasoningEffort: capOpenAIReasoning(level) } }
+  }
+  return undefined
+}
+
+const cache = new Map<ConcreteModelId, LanguageModel>()
 
 /**
  * Resolve a `ModelId` to a cached `LanguageModel`. Throws
@@ -137,15 +279,16 @@ const cache = new Map<ModelId, LanguageModel>()
  * key is missing — callers surface friendly copy.
  */
 export function resolveModel(id: ModelId): LanguageModel {
-  const cached = cache.get(id)
+  const concrete = concreteModelId(id)
+  const cached = cache.get(concrete)
   if (cached) return cached
-  const factory = REGISTRY[id]
+  const factory = REGISTRY[concrete]
   if (!factory) {
     logger.error(`Unknown model id "${id}" — not in REGISTRY.`)
     throw new ModelNotConfiguredError(id)
   }
   const model = factory()
-  cache.set(id, model)
+  cache.set(concrete, model)
   return model
 }
 

@@ -11,7 +11,11 @@ import { WALLET_SYSTEM_PROMPT } from './systemPrompt'
 
 export const walletConfig: AgentRuntimeConfig = {
   id: 'wallet',
-  model: MODEL_IDS.KIMI_K2,
+  model: MODEL_IDS.DEFAULT,
   buildSystemPrompt: () => WALLET_SYSTEM_PROMPT,
   tools: WALLET_TOOLS,
+  // Redemption flows (balance → catalog → product → fields → price →
+  // execute → status) need the full 16-step budget; don't go below high.
+  effort: 'high',
+  skills: ['pay-a-person', 'fiat-amount'],
 }

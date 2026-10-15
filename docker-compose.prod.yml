@@ -13,8 +13,12 @@ services:
       DATABASE_URL: postgresql://takumiai_agent:${POSTGRES_PASSWORD}@postgres:5432/takumiai_agent_db
       VALKEY_URL: redis://valkey:6379
       KIMI_K2_API_KEY: ${KIMI_K2_API_KEY}
-      # Speech-to-text (required at boot — see src/main.ts requiredKeys check)
-      STT_AI_API_KEY: ${STT_AI_API_KEY}
+      # Speech-to-text — ElevenLabs Scribe v2 first, Deepgram fallback
+      # (at least one key required at boot — see src/main.ts)
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_LANGUAGE: ${ELEVENLABS_LANGUAGE:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      DEEPGRAM_LANGUAGE: ${DEEPGRAM_LANGUAGE:-multi}
       CHAT_API_KEY: ${CHAT_API_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       # Orchestrator mode: "multi" (default) or "single" for instant rollback

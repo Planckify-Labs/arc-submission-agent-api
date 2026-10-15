@@ -247,9 +247,17 @@ export function buildHumanSummary(
       return `Deposit ${amount} ${asset} into ${slug}`
     }
     case 'defi_withdraw': {
+      // protocol_slug/asset_symbol are optional display hints (propose.ts) —
+      // use them when the caller supplied them so this fallback names the
+      // protocol/asset instead of a bare position id; mobile's own
+      // facts-first card is the primary surface, this string is the
+      // last-resort fallback.
       const amount = str(input, 'amount_raw')
+      const asset = str(input, 'asset_symbol', '')
+      const slug = str(input, 'protocol_slug', '')
       const position = str(input, 'position_id')
-      return `Withdraw ${amount} from position ${position}`
+      const venue = asset && slug ? `${asset} from ${slug}` : `from position ${position}`
+      return `Withdraw ${amount} ${venue}`
     }
     case 'defi_rebalance': {
       const position = str(input, 'from_position_id')
@@ -270,9 +278,40 @@ export function buildHumanSummary(
       const slug = str(input, 'protocol_slug')
       return `Bridge ${amount} ${asset} from chain ${fromChain} → ${toChain} and deposit into ${slug}`
     }
+    case 'defi_set_recurring_invest': {
+      // Fallback copy only — mobile's facts-first `approvalSummary.ts`
+      // renders the real approval text from the tool args
+      // (`project_facts_first_approval_summary`). Says "remind" rather than
+      // "invest" on purpose: setting up a plan moves no funds today.
+      const raw = input.amount_usd
+      const amount = typeof raw === 'number' && Number.isFinite(raw) ? raw : '?'
+      const cadence = str(input, 'cadence')
+      const tier = str(input, 'tier')
+      const asset = str(input, 'asset_symbol', '')
+      return `Set up a ${cadence} reminder to invest $${amount}${
+        asset ? ` of ${asset}` : ''
+      } into a ${tier} mix`
+    }
     case 'defi_compound': {
       const position = str(input, 'position_id')
       return `Claim rewards on position ${position} and redeposit`
+    }
+
+    // ─── swap (swap-capability-spec §7) ──────────────────────────────────────
+    case 'swap_execute': {
+      const amount = str(input, 'amount_raw')
+      const chain = str(input, 'chain')
+      return `Swap ${amount} on ${chain}`
+    }
+    case 'swap_quote': {
+      const chain = str(input, 'chain')
+      return `Quote a token swap on ${chain}`
+    }
+    case 'swap_status':
+      return 'Check the status of a token swap'
+    case 'swap_find_token': {
+      const query = str(input, 'query')
+      return `Look up ${query}`
     }
 
     // ─── bridge (bridge-capability-spec §8.1, §8.3) ─────────────────────────
@@ -293,6 +332,10 @@ export function buildHumanSummary(
     }
     case 'bridge_status':
       return 'Check the progress of a bridge transfer'
+    case 'bridge_claim': {
+      const toChain = str(input, 'to_chain')
+      return `Receive bridged funds on ${toChain}`
+    }
     case 'bridge_get_support':
       return 'Check which chains can be bridged between'
 

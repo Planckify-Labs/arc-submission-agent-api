@@ -516,6 +516,42 @@ describe('ChatService agent loop', () => {
     expect(dupResult).toBeDefined()
   })
 
+  it('gives a silent duplicate-read turn one tool-less step to answer', async () => {
+    // Models that call tools without narrating (OpenAI) hit the guard having
+    // said nothing. Ending there closed the turn with an empty reply; the
+    // model must instead get one final step, with no tools, to answer.
+    const runner = makeScriptedRunner([
+      {
+        toolCalls: [
+          { toolCallId: 'r1', toolName: 'get_wallet_balance', input: {} },
+        ],
+      },
+      {
+        toolCalls: [
+          { toolCallId: 'r2', toolName: 'get_wallet_balance', input: {} },
+        ],
+      },
+      { text: 'You have 10 USDC.' },
+    ])
+    const toolSets: number[] = []
+    chatService.setModelRunner((params) => {
+      toolSets.push(Object.keys(params.tools).length)
+      return runner(params)
+    })
+
+    const session = seedSession('check my balance')
+    const events = await drainResolving(chatService.agentLoop(session), session)
+
+    const streamed = events
+      .filter((e) => e.event === 'text_delta')
+      .map((e) => (e as { data: { content: string } }).data.content)
+      .join('')
+    expect(streamed).toBe('You have 10 USDC.')
+    expect(events.filter((e) => e.event === 'tool_pending')).toHaveLength(1)
+    expect(toolSets).toHaveLength(3)
+    expect(toolSets[2]).toBe(0)
+  })
+
   it('allows a re-read AFTER a write (read → write → read is not a duplicate)', async () => {
     // A confirming re-read after a state-changing write is legitimate — the
     // guard set is cleared on every write — so BOTH reads must dispatch.

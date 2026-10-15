@@ -13,7 +13,10 @@ import { buildCoreSystemPrompt } from './systemPrompt'
 
 export const coreConfig: AgentRuntimeConfig = {
   id: 'core',
-  model: MODEL_IDS.KIMI_K2,
+  model: MODEL_IDS.DEFAULT,
   buildSystemPrompt: buildCoreSystemPrompt,
   tools: CORE_TOOLS,
+  // One routing decision per message — cheap and fast.
+  effort: 'low',
+  skills: [],
 }

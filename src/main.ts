@@ -1,13 +1,23 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { NestFactory } from '@nestjs/core'
 import {
   FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify'
-import { AppModule } from './app.module'
 import { loadAgentCards } from './agents/loadAgentCards'
+import { MODEL_IDS, requiredApiKeyFor } from './agents/models'
 import { assertRegistryInvariants } from './agents/registry'
+import { AppModule } from './app.module'
 import { TOOL_REGISTRY } from './tools/registry'
 import { enabledResources } from './x402/catalog'
+
+// Node 22's Happy-Eyeballs per-address connect attempt defaults to 250ms
+// (Node 26: 500ms). A bare TCP handshake to Deepgram's US edge takes
+// 300–450ms from SE Asia, so every /chat/transcribe upstream call died
+// with `fetch failed` → AggregateError(ETIMEDOUT, ENETUNREACH) before the
+// socket ever opened. Give each address attempt a realistic budget; the
+// overall call is still bounded by each fetch's own AbortSignal.
+setDefaultAutoSelectFamilyAttemptTimeout(2_000)
 
 async function bootstrap() {
   // Multi-agent registry boot — fail loud if cards / manifest / tool
@@ -18,11 +28,26 @@ async function bootstrap() {
   assertRegistryInvariants(Object.keys(TOOL_REGISTRY))
 
   // Mandatory API Key checks
-  const requiredKeys = ['KIMI_K2_API_KEY', 'CHAT_API_KEY', 'STT_AI_API_KEY']
+  // The model key depends on LLM_PROVIDER (kimi | openai | claude).
+  const requiredKeys = [requiredApiKeyFor(MODEL_IDS.DEFAULT), 'CHAT_API_KEY']
   for (const key of requiredKeys) {
     if (!process.env[key]) {
-      throw new Error(`${key} is not set. This API key is required for the agent to function.`)
+      throw new Error(
+        `${key} is not set. This API key is required for the agent to function.`,
+      )
     }
+  }
+  // /chat/transcribe: ElevenLabs Scribe v2 first, Deepgram as fallback.
+  // Either alone works; both gives resilience against outages/credits.
+  if (!process.env.ELEVENLABS_API_KEY && !process.env.DEEPGRAM_API_KEY) {
+    throw new Error(
+      'Neither ELEVENLABS_API_KEY nor DEEPGRAM_API_KEY is set. At least one speech-to-text key is required.',
+    )
+  }
+  if (!process.env.ELEVENLABS_API_KEY || !process.env.DEEPGRAM_API_KEY) {
+    console.warn(
+      `Speech-to-text has no fallback: only ${process.env.ELEVENLABS_API_KEY ? 'ELEVENLABS_API_KEY' : 'DEEPGRAM_API_KEY'} is set.`,
+    )
   }
 
   const fastifyAdapter = new FastifyAdapter({
@@ -37,10 +62,10 @@ async function bootstrap() {
     fastifyAdapter,
   )
 
-  // Buffer raw multipart bodies so /chat/transcribe can forward them
-  // verbatim to stt.ai without parsing. The 25MB cap covers ~30min of
-  // typical voice-memo audio while keeping a hard ceiling well below
-  // stt.ai's own 100MB anonymous-tier limit.
+  // Buffer raw multipart bodies so /chat/transcribe can unwrap the
+  // audio part and forward its bytes to the STT provider. The 25MB cap
+  // covers ~30min of typical voice-memo audio while keeping a hard
+  // ceiling far below ElevenLabs' 5GB and Deepgram's 2GB limits.
   app
     .getHttpAdapter()
     .getInstance()

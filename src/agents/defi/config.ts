@@ -12,7 +12,10 @@ import { DEFI_SYSTEM_PROMPT } from './systemPrompt'
 
 export const defiConfig: AgentRuntimeConfig = {
   id: 'defi',
-  model: MODEL_IDS.KIMI_K2, // ← flip to MODEL_IDS.CLAUDE_SONNET to run DeFi on Claude
+  model: MODEL_IDS.DEFAULT, // ← pin e.g. MODEL_IDS.CLAUDE_SONNET to override LLM_PROVIDER
   buildSystemPrompt: () => DEFI_SYSTEM_PROMPT,
   tools: DEFI_TOOLS,
+  // Multi-step quotes/bridges; high keeps the pre-effort 16-step budget.
+  effort: 'high',
+  skills: [],
 }
