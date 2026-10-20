@@ -132,7 +132,9 @@ const BRIDGE_EXECUTE: ToolMeta = {
     'The mobile app progress card tracks transfer status in real time; do NOT poll ' +
     'bridge_status in an agent loop. Fails with asset_symbol_mismatch or ' +
     'unverified_token_unconfirmed until the user acknowledges that warning on the quote ' +
-    'card. Cross-chain ONLY: a same-chain swap is swap_execute.',
+    'card. reason floor_not_met (guaranteed amount fell below the approved minimum) or ' +
+    'quote_expired: call bridge_quote again for a new card; never resend the old ' +
+    'min_receive_raw. Cross-chain ONLY: a same-chain swap is swap_execute.',
   inputSchema: {
     type: 'object',
     properties: {

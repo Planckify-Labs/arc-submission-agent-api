@@ -110,7 +110,10 @@ const SWAP_EXECUTE: ToolMeta = {
     'Execute a same-chain swap the user has approved. Re-prices at signing time so stale quotes ' +
     "are never executed. The user's biometric authorization is requested before signing. " +
     'Fails with price_impact_too_high, asset_symbol_mismatch or unverified_token_unconfirmed ' +
-    'until the user acknowledges that warning on the quote card.',
+    'until the user acknowledges that warning on the quote card. reason floor_not_met means ' +
+    'the price fell below the minimum the user approved; quote_expired means the quote ran ' +
+    'out of time. For either, call swap_quote again and let the user approve the new card; ' +
+    'never resend the old min_receive_raw.',
   inputSchema: {
     type: 'object',
     properties: {
