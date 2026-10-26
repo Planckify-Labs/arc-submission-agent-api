@@ -7,6 +7,8 @@
  * which is the source of truth for the prompt copy.
  */
 
+import { type RecentActivity, renderRecentActivity } from "./recent-activity";
+
 export interface WalletContext {
   address: string;
   /**
@@ -31,6 +33,8 @@ export interface WalletContext {
    * means unknown, not "owns nothing".
    */
   owned_namespaces?: Array<"eip155" | "solana" | "sui" | "stellar">;
+  /** Actions confirmed on app cards, outside the chat. See `recent-activity.ts`. */
+  recent_activity?: RecentActivity[];
 }
 
 export const AGENT_SYSTEM_PROMPT = `## Agent Rules
@@ -160,6 +164,8 @@ export function buildWalletContextPrompt(ctx: WalletContext): string {
       ? `Wallets available on: ${owned.join(', ')}. The user has NO wallet on any other namespace — do not propose actions there. Suggest a chain from this list, or say they would need to add a wallet for that chain first.`
       : '';
 
+  const activityBlock = renderRecentActivity(ctx.recent_activity);
+
   return `
 ## Connected Wallet
 Address: ${ctx.address}${ctx.label ? ` (${ctx.label})` : ''}
@@ -168,7 +174,7 @@ ${authLine}${ownedLine ? `\n${ownedLine}` : ''}
 
 All onchain actions are executed by the mobile app.
 You have no access to the private key or seed phrase — never ask for them.
-To get the full list of supported chains, call the get_supported_chains tool.
+To get the full list of supported chains, call the get_supported_chains tool.${activityBlock ? `\n\n${activityBlock}` : ""}
 `.trim();
 }
 

@@ -1,4 +1,5 @@
 import type { ModelMessage } from 'ai'
+import type { RecentActivity } from '../agent/recent-activity'
 
 /**
  * Shape of any SSE event the session may emit externally (i.e. outside
@@ -58,6 +59,8 @@ export interface WalletContext {
    * rendered as "owns nothing".
    */
   owned_namespaces?: Array<'eip155' | 'solana' | 'sui' | 'stellar'>
+  /** Actions confirmed on app cards, outside the chat. See `agent/recent-activity.ts`. */
+  recent_activity?: RecentActivity[]
 }
 
 /**

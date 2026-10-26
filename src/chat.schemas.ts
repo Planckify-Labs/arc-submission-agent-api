@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { recentActivityListSchema } from './agent/recent-activity'
 
 /**
  * Zod schemas for the `/chat` and `/chat/respond` request bodies.
@@ -44,6 +45,10 @@ export const walletContextSchema = z.object({
   owned_namespaces: z
     .array(z.enum(['eip155', 'solana', 'sui', 'stellar']))
     .optional(),
+  // What the user did from app cards, outside the chat (a DeFi plan run on
+  // the device). Declared for the same reason as `owned_namespaces`: zod
+  // strips unknown keys. Typed and capped; see `agent/recent-activity.ts`.
+  recent_activity: recentActivityListSchema.optional(),
 })
 
 /**
