@@ -1,5 +1,5 @@
-ignoredBuiltDependencies:
-  - unrs-resolver
-
-onlyBuiltDependencies:
-  - '@nestjs/core'
+allowBuilds:
+  '@nestjs/core': true
+  '@prisma/engines': false
+  prisma: false
+  unrs-resolver: false
