@@ -230,3 +230,15 @@ describe('agents/defi systemPrompt — out-of-tier rows are informational', () =
     expect(description).toMatch(/NEVER propose a deposit into one/i)
   })
 })
+
+/**
+ * 2026-10-26: "Earn yield on my idle USDC" on Arc listed pools and then
+ * opened a deposit approval into Morpho nobody asked for, with no amount.
+ */
+describe('agents/defi systemPrompt — listing yield is not a deposit', () => {
+  it('forbids write tools in an "earn yield" turn and deposits without an asked amount', () => {
+    expect(SURFACE).toMatch(/request to SEE options, not to move money/)
+    expect(SURFACE).toMatch(/Do NOT call any deposit, withdraw, swap or bridge tool in that turn/)
+    expect(SURFACE).toMatch(/Never invent or assume an amount/)
+  })
+})

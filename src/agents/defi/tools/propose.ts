@@ -24,7 +24,9 @@ const DEFI_DEPOSIT: ToolMeta = {
   executor: 'mobile',
   capability: 'write',
   description:
-    'Deposit into a single DeFi opportunity. To deposit into a SPECIFIC pool ' +
+    'Deposit into a single DeFi opportunity. Call ONLY when the user explicitly ' +
+    'asked to deposit/invest and an amount is known; never right after listing ' +
+    'opportunities for an "earn yield" request. To deposit into a SPECIFIC pool ' +
     'the user picked from defi_list_opportunities, pass its `pool_id` — the ' +
     'executor resolves the exact on-chain vault/market server-side. NEVER pass ' +
     'a contract/vault/market address yourself; you only ever pass pool_id and ' +
