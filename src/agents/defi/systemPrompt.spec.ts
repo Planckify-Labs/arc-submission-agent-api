@@ -47,6 +47,11 @@ describe('agents/defi systemPrompt — swap honesty + two-step flow', () => {
     expect(DEFI_SYSTEM_PROMPT).toMatch(/digest/i)
   })
 
+  it('sends a signed-out user to the Sign in card instead of retrying', () => {
+    expect(DEFI_SYSTEM_PROMPT).toContain('`authentication_required`')
+    expect(DEFI_SYSTEM_PROMPT).toMatch(/authentication_required`: [^\n]*tap Sign in[^\n]*END the turn/)
+  })
+
   it('includes the shared cross-cutting rules', () => {
     expect(DEFI_SYSTEM_PROMPT).toContain('### Privacy')
     expect(DEFI_SYSTEM_PROMPT).toMatch(/### (Errors and honesty|Honesty)/)
