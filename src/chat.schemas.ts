@@ -32,6 +32,10 @@ export const walletContextSchema = z.object({
   // points-service JWT for this wallet. Optional for backwards
   // compatibility with pre-v1.1 mobile clients.
   points_authenticated: z.boolean().optional(),
+  // Product checkout mode from the app's `/app-config`. Optional: older builds
+  // omit it and get the points-first behaviour. Unknown values are rejected
+  // (same as `namespace`), not stripped.
+  product_payment_mode: z.enum(['TOKEN', 'POINTS']).optional(),
   // Every namespace the device holds a wallet on, as opposed to
   // `namespace` above which is only the ACTIVE one. A seed phrase
   // derives all four but a private-key import covers exactly one, so

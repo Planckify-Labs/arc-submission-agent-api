@@ -31,6 +31,36 @@ describe('walletContextSchema', () => {
     expect(parsed.success).toBe(true)
   })
 
+  it('accepts product_payment_mode TOKEN and POINTS', () => {
+    expect(
+      walletContextSchema.safeParse({ ...base, product_payment_mode: 'TOKEN' })
+        .success,
+    ).toBe(true)
+    expect(
+      walletContextSchema.safeParse({
+        ...base,
+        product_payment_mode: 'POINTS',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('accepts a missing product_payment_mode (older app builds)', () => {
+    const parsed = walletContextSchema.safeParse(base)
+    expect(parsed.success).toBe(true)
+    expect(parsed.success && parsed.data.product_payment_mode).toBeUndefined()
+  })
+
+  it('rejects an unknown product_payment_mode value', () => {
+    expect(
+      walletContextSchema.safeParse({ ...base, product_payment_mode: 'token' })
+        .success,
+    ).toBe(false)
+    expect(
+      walletContextSchema.safeParse({ ...base, product_payment_mode: 'CASH' })
+        .success,
+    ).toBe(false)
+  })
+
   it('accepts solana and sui as namespace values', () => {
     expect(
       walletContextSchema.safeParse({ ...base, namespace: 'solana' }).success,

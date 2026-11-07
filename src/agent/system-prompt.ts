@@ -27,6 +27,13 @@ export interface WalletContext {
    */
   points_authenticated?: boolean;
   /**
+   * Product checkout mode the app is configured for. `"TOKEN"` means products
+   * are priced in IDR and paid with a stablecoin; `"POINTS"` (or absent, from
+   * older builds) keeps the points-first behaviour. Optional for backwards
+   * compatibility; absent is treated as `"POINTS"`.
+   */
+  product_payment_mode?: "TOKEN" | "POINTS";
+  /**
    * Every namespace the device holds a wallet on, versus `namespace`
    * above which names only the ACTIVE one. A seed phrase derives all
    * four; a private-key import covers exactly one. Optional — absent
@@ -164,13 +171,20 @@ export function buildWalletContextPrompt(ctx: WalletContext): string {
       ? `Wallets available on: ${owned.join(', ')}. The user has NO wallet on any other namespace — do not propose actions there. Suggest a chain from this list, or say they would need to add a wallet for that chain first.`
       : '';
 
+  // TOKEN mode: products are paid with a stablecoin at checkout, not points.
+  // Absent or "POINTS" adds nothing, so those prompts stay byte-identical.
+  const paymentModeLine =
+    ctx.product_payment_mode === 'TOKEN'
+      ? '\nProduct payment mode: TOKEN. Products are priced in US dollars and paid with a stablecoin at checkout, not with points. This overrides any points-first wording elsewhere in your instructions. Quote prices only in USD, using the starting_price_usd and price_usd fields; treat starting_points and sell_price as internal and never quote them or Rupiah. Product names may state a face value in Rupiah: keep those names as they are. For a budget, use min_price_usd and max_price_usd, not min_points or max_points. Show the catalog or product card and tell the user to tap a product to pay, because this payment cannot be completed in chat. Adding points is not available: do not offer it, and if asked, say so. Call execute_redemption only if the user explicitly asks to spend points they already hold.'
+      : '';
+
   const activityBlock = renderRecentActivity(ctx.recent_activity);
 
   return `
 ## Connected Wallet
 Address: ${ctx.address}${ctx.label ? ` (${ctx.label})` : ''}
 ${chainLine}
-${authLine}${ownedLine ? `\n${ownedLine}` : ''}
+${authLine}${ownedLine ? `\n${ownedLine}` : ''}${paymentModeLine}
 
 All onchain actions are executed by the mobile app.
 You have no access to the private key or seed phrase — never ask for them.

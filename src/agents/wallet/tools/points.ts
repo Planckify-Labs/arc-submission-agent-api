@@ -125,6 +125,20 @@ export const WALLET_POINTS_TOOLS: Record<string, ToolMeta> = composeAgentTools(
               'range ("between 1000 and 5000 points"). The value is a POINTS ' +
               'amount, never a token/fiat amount.',
           },
+          min_price_usd: {
+            type: 'number',
+            minimum: 0,
+            description:
+              'TOKEN mode only: lower USD price bound (INCLUSIVE) for a budget ' +
+              'in US dollars, e.g. "at least $5". Use instead of min_points.',
+          },
+          max_price_usd: {
+            type: 'number',
+            minimum: 0,
+            description:
+              'TOKEN mode only: upper USD price bound (INCLUSIVE) for a budget ' +
+              'in US dollars, e.g. "under $10". Use instead of max_points.',
+          },
           take: {
             type: 'integer',
             description:

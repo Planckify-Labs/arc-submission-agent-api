@@ -394,7 +394,11 @@ export class ChatService implements OrchestratorEngine {
       // chain-agnostic capability tools are the model-facing balance/asset
       // surface. See `namespaceScope.ts`.
       llmTools: buildAllTools(
-        scopeToolsForModel(TOOL_REGISTRY, session.wallet_context?.namespace),
+        scopeToolsForModel(
+          TOOL_REGISTRY,
+          session.wallet_context?.namespace,
+          session.wallet_context?.product_payment_mode,
+        ),
         mcpTools,
       ),
       model: this.getModel(),
@@ -1104,7 +1108,11 @@ export class ChatService implements OrchestratorEngine {
     const mcpTools = await this.getMcpTools()
     const skills = skillsForAgent(config.id, config.skills)
     const llmTools = buildAllTools(
-      scopeToolsForModel(config.tools, session.wallet_context?.namespace),
+      scopeToolsForModel(
+        config.tools,
+        session.wallet_context?.namespace,
+        session.wallet_context?.product_payment_mode,
+      ),
       mcpTools,
     )
     // Catalog-mode skills are fetched on demand; inline skills are already

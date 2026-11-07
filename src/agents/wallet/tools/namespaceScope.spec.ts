@@ -1,6 +1,7 @@
 import { WALLET_TOOLS } from './index';
 import {
   HIDDEN_FROM_MODEL,
+  HIDDEN_IN_TOKEN_MODE,
   namespaceOfTool,
   scopeToolsForModel,
   scopeToolsToNamespace,
@@ -8,6 +9,32 @@ import {
 } from './namespaceScope';
 
 describe('namespaceScope', () => {
+  describe('product payment mode', () => {
+    it('removes the point deposit tools in TOKEN mode on every namespace', () => {
+      for (const ns of ['eip155', 'solana'] as const) {
+        const tools = scopeToolsForModel(WALLET_TOOLS, ns, 'TOKEN');
+        for (const name of HIDDEN_IN_TOKEN_MODE) {
+          expect(tools[name]).toBeUndefined();
+        }
+      }
+    });
+
+    it('keeps spending and reading points in TOKEN mode', () => {
+      const tools = scopeToolsForModel(WALLET_TOOLS, 'eip155', 'TOKEN');
+      expect(tools.execute_redemption).toBeDefined();
+      expect(tools.get_points_balance).toBeDefined();
+    });
+
+    it('leaves the tool set unchanged for POINTS and for older clients', () => {
+      const legacy = scopeToolsForModel(WALLET_TOOLS, 'eip155');
+      expect(legacy.deposit_points).toBeDefined();
+      expect(Object.keys(scopeToolsForModel(WALLET_TOOLS, 'eip155', 'POINTS'))).toEqual(
+        Object.keys(legacy),
+      );
+      expect(scopeToolsForModel(WALLET_TOOLS, 'solana').deposit_points_sol).toBeDefined();
+    });
+  });
+
   describe('namespaceOfTool', () => {
     it('classifies the non-EVM namespace tools structurally', () => {
       expect(namespaceOfTool('get_wallet_sol_balance')).toBe('solana');

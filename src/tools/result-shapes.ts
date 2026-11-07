@@ -245,6 +245,8 @@ export type SearchRedemptionCatalogResult = {
     category: { id: string; name: string } | null
     /** Lowest active points cost ("from X points"); null if unpriced. */
     starting_points: string | null
+    /** Lowest active USD price as a decimal string (e.g. "3.21"). Optional; absent on older executors. */
+    starting_price_usd?: string
     input_type: string | null
   }>
 }
@@ -270,6 +272,8 @@ export type GetProductDetailsResult = {
       id: string
       /** Price in points (the `sellPrice` field). */
       sell_price: string
+      /** USD price as a decimal string (e.g. "3.21"). Optional; absent on older executors. */
+      price_usd?: string
       currency: string
       is_active: boolean
     }>

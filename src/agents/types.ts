@@ -110,5 +110,7 @@ export type WalletContext = {
   chain_symbol?: string
   label?: string
   points_authenticated?: boolean
+  /** Product checkout mode. Absent (older builds) means points-first. */
+  product_payment_mode?: 'TOKEN' | 'POINTS'
   jwt?: string
 }

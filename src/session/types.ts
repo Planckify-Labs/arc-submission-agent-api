@@ -47,6 +47,11 @@ export interface WalletContext {
    */
   points_authenticated?: boolean
   /**
+   * Product checkout mode the app is configured for. Absent (older builds)
+   * means the points-first behaviour.
+   */
+  product_payment_mode?: 'TOKEN' | 'POINTS'
+  /**
    * Every namespace the device holds a wallet on, versus `namespace`
    * above which names only the ACTIVE one.
    *

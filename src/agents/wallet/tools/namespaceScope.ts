@@ -158,6 +158,16 @@ export const HIDDEN_FROM_MODEL: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Tools the model loses in TOKEN product payment mode. Points are no longer
+ * sold there, so the deposit tools are removed outright rather than left to a
+ * prompt rule. Spending points the user already holds stays available.
+ */
+export const HIDDEN_IN_TOKEN_MODE: ReadonlySet<string> = new Set([
+  'deposit_points',
+  'deposit_points_sol',
+]);
+
+/**
  * Drop every namespace-bound tool that does not belong to `active`, keeping
  * namespace-agnostic tools untouched. A missing/legacy namespace is treated
  * as `eip155` (the pre-v1.1 default — see `WalletContext`).
@@ -184,12 +194,14 @@ export function scopeToolsToNamespace(
  * The full model-facing filter for a wallet turn: scope to the active
  * namespace, drop tools superseded by the capability tools, and drop tools
  * hidden from the model (`HIDDEN_FROM_MODEL` + any `x402`-marked tool — see
- * that set). This is what the engine hands the LLM. All passes are pure and
+ * that set), plus `HIDDEN_IN_TOKEN_MODE` when `productPaymentMode` is TOKEN.
+ * This is what the engine hands the LLM. All passes are pure and
  * order-independent.
  */
 export function scopeToolsForModel(
   tools: Record<string, ToolMeta>,
   active: ChainNamespace | undefined,
+  productPaymentMode?: 'TOKEN' | 'POINTS',
 ): Record<string, ToolMeta> {
   const scoped = scopeToolsToNamespace(tools, active);
   const out: Record<string, ToolMeta> = {};
@@ -197,6 +209,7 @@ export function scopeToolsForModel(
     if (
       SUPERSEDED_BY_CAPABILITY.has(name) ||
       HIDDEN_FROM_MODEL.has(name) ||
+      (productPaymentMode === 'TOKEN' && HIDDEN_IN_TOKEN_MODE.has(name)) ||
       meta.x402
     ) {
       continue;

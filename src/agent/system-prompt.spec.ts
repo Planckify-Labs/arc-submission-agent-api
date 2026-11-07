@@ -165,6 +165,42 @@ describe('buildWalletContextPrompt', () => {
     expect(prompt).not.toContain('Points service: NOT authenticated');
     expect(prompt).not.toContain('request_authentication');
   });
+
+  const TOKEN_MODE_LINE =
+    'Product payment mode: TOKEN. Products are priced in US dollars and paid with a stablecoin at checkout, not with points. This overrides any points-first wording elsewhere in your instructions. Quote prices only in USD, using the starting_price_usd and price_usd fields; treat starting_points and sell_price as internal and never quote them or Rupiah. Product names may state a face value in Rupiah: keep those names as they are. For a budget, use min_price_usd and max_price_usd, not min_points or max_points. Show the catalog or product card and tell the user to tap a product to pay, because this payment cannot be completed in chat. Adding points is not available: do not offer it, and if asked, say so. Call execute_redemption only if the user explicitly asks to spend points they already hold.';
+
+  it('includes the TOKEN-mode rule when product_payment_mode is TOKEN', () => {
+    const prompt = buildWalletContextPrompt({
+      ...fullCtx,
+      product_payment_mode: 'TOKEN',
+    });
+    expect(prompt).toContain(TOKEN_MODE_LINE);
+  });
+
+  it('omits the TOKEN-mode rule when product_payment_mode is POINTS', () => {
+    const prompt = buildWalletContextPrompt({
+      ...fullCtx,
+      product_payment_mode: 'POINTS',
+    });
+    expect(prompt).not.toContain('Product payment mode');
+    expect(prompt).not.toContain('Indonesian Rupiah');
+  });
+
+  it('omits the TOKEN-mode rule when product_payment_mode is absent, byte-identical to POINTS', () => {
+    const absent = buildWalletContextPrompt(fullCtx);
+    expect(absent).not.toContain('Product payment mode');
+    expect(absent).toBe(
+      buildWalletContextPrompt({ ...fullCtx, product_payment_mode: 'POINTS' }),
+    );
+  });
+
+  it('reaches the full system prompt built by buildSystemPrompt in TOKEN mode', () => {
+    const full = buildSystemPrompt({ ...fullCtx, product_payment_mode: 'TOKEN' });
+    expect(full).toContain(TOKEN_MODE_LINE);
+    expect(full.indexOf('## Agent Rules')).toBeGreaterThan(
+      full.indexOf(TOKEN_MODE_LINE),
+    );
+  });
 });
 
 describe('buildSystemPrompt', () => {
